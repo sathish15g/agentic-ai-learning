@@ -1,0 +1,21 @@
+{
+    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+    "python.analysis.exclude": [
+        "**/.venv",
+        "**/__pycache__",
+        "**/archive",
+        "**/.git"
+    ],
+    "python.analysis.diagnosticMode": "openFilesOnly",
+    "python.analysis.packageIndexDepths": [
+        { "name": "langchain", "depth": 2 },
+        { "name": "langchain_core", "depth": 2 },
+        { "name": "langgraph", "depth": 2 },
+        { "name": "pydantic", "depth": 1 },
+        { "name": "", "depth": 1 }
+    ],
+    "files.watcherExclude": {
+        "**/.venv/**": true,
+        "**/__pycache__/**": true
+    }
+}
