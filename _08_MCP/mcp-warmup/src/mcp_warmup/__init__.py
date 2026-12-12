@@ -1,2 +1,4 @@
 def main() -> None:
-    print("Hello from mcp-warmup!")
+    from mcp_warmup.server import mcp
+
+    mcp.run()
