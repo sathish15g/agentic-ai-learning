@@ -41,6 +41,14 @@ async def main() -> None:
     for message in result["messages"]:
         message.pretty_print()
 
+        # resource: read the data yourself
+    balance = await client.get_resources("leave", uris="leave://balance/E101")
+    print(balance[0].as_string())          # E101 has 12 days left
+
+    # prompt: get the ready-made message, then give it to the agent
+    messages = await client.get_prompt("leave", "draft_request", arguments={"reason": "wedding"})
+    result = await agent.ainvoke({"messages": messages})
+    result["messages"][-1].pretty_print()
 
 if __name__ == "__main__":
     asyncio.run(main())

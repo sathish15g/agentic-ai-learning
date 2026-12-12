@@ -71,6 +71,65 @@ sleep 3
 ) | uv run mcp-warmup
 ```
 
+## Using tools, resources and prompts
+
+### From the terminal
+
+The same `fastmcp call` command handles all three. A tool takes its name and `name=value`
+arguments, a resource takes its address, and a prompt needs `--prompt`.
+
+```bash
+# tools
+uv run fastmcp call src/mcp_warmup/server.py apply_leave start=2026-12-21 days=3
+uv run fastmcp call src/mcp_warmup/server.py get_leave_policy
+
+# resources
+uv run fastmcp call src/mcp_warmup/server.py leave://policy
+uv run fastmcp call src/mcp_warmup/server.py leave://balance/E101
+
+# prompt
+uv run fastmcp call src/mcp_warmup/server.py draft_request --prompt reason=wedding
+```
+
+### In Claude Code
+
+| What | Type this |
+|---|---|
+| Read the policy | `What does @leave:leave://policy say?` |
+| Read a balance | `How many days in @leave:leave://balance/E101 ?` |
+| Use the prompt | `/mcp__leave__draft_request wedding` |
+
+### In LangChain
+
+Inside `async def main()` in `leave_agent.py`:
+
+```python
+# resource: read the data yourself
+balance = await client.get_resources("leave", uris="leave://balance/E101")
+print(balance[0].as_string())
+
+# prompt: get the ready-made message, then give it to the agent
+messages = await client.get_prompt("leave", "draft_request", arguments={"reason": "wedding"})
+result = await agent.ainvoke({"messages": messages})
+result["messages"][-1].pretty_print()
+```
+
+### Optional: a balance tool
+
+Not in `server.py` yet. Add it above the `if __name__ == "__main__":` line if the model
+should look up balances itself:
+
+```python
+@mcp.tool
+def get_leave_balance(employee_id: str) -> str:
+    """Get the number of leave days an employee has left."""
+    return balance(employee_id)
+```
+
+```bash
+uv run fastmcp call src/mcp_warmup/server.py get_leave_balance employee_id=E101
+```
+
 ## Connect it to a host
 
 ### LangChain agent
