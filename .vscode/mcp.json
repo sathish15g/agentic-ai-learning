@@ -1,0 +1,14 @@
+{
+  "servers": {
+    "leave": {
+      "type": "stdio",
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${workspaceFolder}/_08_MCP/mcp-warmup",
+        "mcp-warmup"
+      ]
+    }
+  }
+}

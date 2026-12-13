@@ -13,12 +13,17 @@ The data is hard-coded. `apply_leave` returns a confirmation sentence but **save
 | `src/mcp_warmup/__init__.py` | `main()`, the entry point for `uv run mcp-warmup` |
 | `server.py` | A separate, earlier warm-up server (`greet`, `add`) |
 | `../leave_agent.py` | LangChain agent that uses the Leave server |
+| `../test_completion.py` | Raw-HTTP test of the `completions` capability |
+| `../test_completion_client.py` | Same test, through FastMCP's `Client` |
+| `../test_logging_client.py` | Tests server log messages reaching the client |
+| `../test_elicitation_client.py` | Tests the server asking the client a question |
 
 ## What the server offers
 
 | Type | Name | Returns | Who chooses to use it |
 |---|---|---|---|
 | Tool | `apply_leave(start, days)` | confirmation sentence | the model |
+| Tool | `apply_leave_confirmed(start, days)` | asks the user to confirm first (elicitation), then applies | the model |
 | Tool | `get_leave_policy()` | the leave policy | the model |
 | Resource | `leave://policy` | the leave policy | the app or your code |
 | Resource template | `leave://balance/{employee_id}` | days left (always 12) | the app or your code |
@@ -26,6 +31,9 @@ The data is hard-coded. `apply_leave` returns a confirmation sentence but **save
 
 The policy is both a resource and a tool: in the Claude desktop app, the model could
 not fetch the resource by itself.
+
+It also announces these capabilities in `initialize`: `tools`, `resources`, `prompts`,
+`logging` and `completions` (see "Capabilities" below).
 
 ## Key ideas
 
@@ -43,6 +51,8 @@ Run these from this folder.
 ```bash
 # Start the server (it waits for a client; Ctrl+C to stop)
 uv run mcp-warmup
+
+uv run python leave_agent.py 
 
 # List tools, resources and prompts
 uv run fastmcp list src/mcp_warmup/server.py --resources --prompts
@@ -184,6 +194,174 @@ Check that it connected:
 grep "leave" ~/.config/Claude/logs/main.log | tail
 ```
 
+## Test protocol version negotiation (HTTP)
+
+Over stdio there is no URL to poke at, so serve the same server over Streamable
+HTTP and send raw `initialize` requests with `curl`. Change only the run line at
+the bottom of `src/mcp_warmup/server.py`:
+
+```python
+if __name__ == "__main__":
+    mcp.run(transport="http", host="127.0.0.1", port=8000)
+```
+
+`mcp-warmup.exe` (and `uv run mcp-warmup`) call `mcp.run()` from `__init__.py`,
+so the stdio setups for MCPJam, VS Code and LangChain keep working.
+
+Start it and check that `/mcp` answers:
+
+```bash
+.venv/Scripts/python.exe src/mcp_warmup/server.py
+curl -i http://127.0.0.1:8000/mcp
+# 400 "Missing session ID" is correct: the endpoint is up and wants an MCP request.
+```
+
+### Ask for the legacy version (2025-06-18)
+
+The `Accept` header must list both `application/json` and `text/event-stream`.
+
+```bash
+curl -i -X POST http://127.0.0.1:8000/mcp \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl-test","version":"0.1"}}}'
+```
+
+Response (shortened):
+
+```
+HTTP/1.1 200 OK
+content-type: text/event-stream
+mcp-session-id: 991e149e02fd4b8e9d72fc48e8881486
+
+event: message
+data: {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{...},"serverInfo":{"name":"Leave","version":"4.0.9"}}}
+```
+
+- The server accepted the version and echoed `2025-06-18`.
+- `mcp-session-id` is the stateful part of the older protocol. Send it on every later request.
+- The reply is an SSE stream: the JSON-RPC message is in the `data:` line.
+
+### Ask for a version the server doesn't know (2024-01-01)
+
+Same request with `"protocolVersion":"2024-01-01"`. The reply is still `200 OK`, but:
+
+```
+data: {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-11-25", ...}}
+```
+
+The server doesn't fail. It counter-offers its newest stateful version
+(`2025-11-25`). The client then decides whether it can speak that version or
+should disconnect. That is the whole negotiation: the client proposes, the
+server accepts or counter-offers. The server also accepted `2025-03-26`,
+`2025-06-18` and `2025-11-25` when we tried them.
+
+### MCPJam Inspector
+
+Add an **HTTP** server with the URL:
+
+```
+http://127.0.0.1:8000/mcp
+```
+
+The URL can't pin the version: it is chosen by `protocolVersion` in the
+`initialize` request. MCPJam's per-server **Protocol version** dropdown only
+offers *Client default*, *Latest (2026-07-28, stateless)* and
+*November (2025-11-25, stateful)*. Pick **November** to see the
+`initialize` → `notifications/initialized` lifecycle. To send exactly
+`2025-06-18`, use the `curl` request above.
+
+## Capabilities
+
+A capability is a feature one side announces during `initialize`. After that, each side
+may only use the features the other announced.
+
+| Direction | Announced in | Examples |
+|---|---|---|
+| Server → client | the `initialize` **response**, `result.capabilities` | `tools`, `resources`, `prompts`, `logging`, `completions` |
+| Client → server | the `initialize` **request**, `params.capabilities` | `roots`, `sampling`, `elicitation` |
+
+Our server announces:
+
+```json
+{ "logging": {}, "prompts": {"listChanged": true},
+  "resources": {"subscribe": false, "listChanged": true},
+  "tools": {"listChanged": true}, "completions": {} }
+```
+
+`resources.subscribe` is `false`, so `resources/subscribe` is refused (`-32601`). FastMCP
+builds this object from what you register: adding a `@mcp.completion` handler is what
+makes `completions` appear.
+
+### What was added, and how to test it
+
+| Capability | Code in `server.py` | Test |
+|---|---|---|
+| `completions` | `@mcp.completion` handler: autocompletes `draft_request`'s `reason` (wedding, medical, vacation, family emergency) | `test_completion.py`, `test_completion_client.py` |
+| `logging` | `apply_leave` calls `ctx.info(...)`, and `ctx.warning(...)` when `days > 20` | `test_logging_client.py` |
+| elicitation | `apply_leave_confirmed` calls `ctx.elicit(..., response_type=bool)` | `test_elicitation_client.py` |
+
+Start the HTTP server, then run the tests from the repo root:
+
+```powershell
+# terminal 1 (from _08_MCP/mcp-warmup)
+.venv\Scripts\python.exe src\mcp_warmup\server.py
+
+# terminal 2 (from the repo root)
+python _08_MCP/test_completion.py
+uv run --project _08_MCP/mcp-warmup python _08_MCP/test_completion_client.py
+uv run --project _08_MCP/mcp-warmup python _08_MCP/test_logging_client.py
+uv run --project _08_MCP/mcp-warmup python _08_MCP/test_elicitation_client.py
+```
+
+Use `--project _08_MCP/mcp-warmup` for the FastMCP clients: `fastmcp` and `mcp_types` are
+installed only in that venv, not in the repo's root `.venv`. Restart the server after
+editing `server.py`: capabilities are read at startup.
+
+**Completion** (a server capability): with the handler, `initialize` lists `completions`
+and `completion/complete` for `w` returns `["wedding"]`. Without it, the key is missing and
+the call fails with `-32601 Method not found`.
+
+**Elicitation** (a client capability): the server asks the client a question in the middle
+of a tool call. The client must announce `elicitation` (FastMCP's `Client` does this when
+you pass `elicitation_handler=`). Results of `apply_leave_confirmed`:
+
+| Client | Result |
+|---|---|
+| no elicitation handler | `Not applied: this client can't ask for confirmation` |
+| handler, but the stateless `2026-07-28` protocol | the same fallback: that protocol has no way for the server to ask |
+| handler, user accepts and answers yes | `Applied for 2 days from <date>` |
+| handler, user accepts and answers no | `Not applied: you answered no` |
+| handler, user declines / cancels | `Not applied: you declined` / `Not applied: cancelled` |
+
+FastMCP's `Client` defaults to `mode="auto"`, which negotiates `2026-07-28`. Pass
+`mode="legacy"` to force the stateful handshake when you need elicitation.
+
+### Testing logging and elicitation in MCPJam Inspector
+
+1. Connect an **HTTP** server to `http://127.0.0.1:8000/mcp`.
+2. In the server's settings, set **Protocol version** to **November (2025-11-25)**. The
+   `2026-07-28` protocol can't elicit, and MCPJam marks logging as deprecated there.
+3. Turn on the **client capabilities override** with `{"elicitation": {}}`, save, and
+   reconnect. The override is only sent during `initialize`.
+4. In the JSON-RPC logs, check that `SEND initialize` shows `"elicitation": {}` in
+   `params.capabilities`. Example of what it looked like when it worked:
+
+   ```json
+   "capabilities": { "elicitation": {}, "roots": {"listChanged": true}, "sampling": {} }
+   ```
+
+5. **Logging:** run `apply_leave` (`start = 2026-12-15`, `days = 2`, then `days = 25`). The
+   logs show `notifications/message` with an `info` message, and a `warning` for 25 days.
+6. **Elicitation:** run `apply_leave_confirmed` with a `start` date. The logs show a
+   server-sent `elicitation/create` (`mode: "form"`, with a `requestedSchema`), and MCPJam
+   shows a form to accept or decline. Fill in `start`, or the question reads
+   `Apply 2 days of leave from ?`.
+
+The client override has nothing for `completions`: that is a server capability and is
+already announced. MCPJam's Prompts form didn't visibly send `completion/complete`, so
+use the test scripts to exercise it.
+
 ## Problems we hit
 
 | Symptom | Cause and fix |
@@ -194,10 +372,16 @@ grep "leave" ~/.config/Claude/logs/main.log | tail
 | Desktop app doesn't know the server | It reads the config only at startup. Quit fully and reopen; closing the window is not enough. |
 | Desktop app can't read the policy | The policy was only a resource. Add a tool for it. |
 | `Stopped` next to `claude-desktop` | The app was paused. Run `kill %1`, then start it with `setsid -f` as above. |
+| MCPJam: `Connection attempt timed out` with `uv run ...` | The server itself starts fine. Use the venv executable instead: `_08_MCP\mcp-warmup\.venv\Scripts\mcp-warmup.exe`, no arguments. |
+| `ModuleNotFoundError: No module named 'mcp_types'` | `uv run` from the repo root used the root `.venv`. Use `uv run --project _08_MCP/mcp-warmup python ...`. |
+| New capability or tool doesn't show up | The server read `server.py` at startup. Restart it, then reconnect the client. |
+| `ctx.elicit` fails, or the tool says it "can't ask for confirmation" | The client didn't announce `elicitation`, or the connection is `2026-07-28`. Announce it and use `2025-11-25` / `mode="legacy"`. |
 
 ## Possible next steps
 
 - Save applications to a database or call a real HR system.
 - Add a balance tool, so the model can look up an employee's remaining days.
-- Try the HTTP transport: `mcp.run(transport="http", port=8000)`, with clients
-  connecting to `http://127.0.0.1:8000/mcp`.
+- Make `resources.subscribe` real: send `notifications/resources/updated` when data changes.
+- Try `sampling` (the server asks the client's model to write text) and `roots`.
+- Serve the same server over stdio and HTTP from one command-line flag, instead of editing
+  the `mcp.run(...)` line at the bottom of `server.py`.
