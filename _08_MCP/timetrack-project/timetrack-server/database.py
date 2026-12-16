@@ -4,18 +4,30 @@ Shared by the REST API, the website and the MCP server, so all three always
 see the same data.
 
 The database file defaults to ``timetrack.db`` next to this module. Override
-it with the ``TIMETRACK_DB_PATH`` environment variable (for example
-``/tmp/timetrack.db`` on a host with a read-only filesystem).
+it with the ``TIMETRACK_DB_PATH`` environment variable. If the code directory is
+read-only (as on most hosts), it falls back to the system temp directory.
 """
 
 import os
 import sqlite3
+import tempfile
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import date
 from pathlib import Path
 
-DB_PATH = Path(os.environ.get("TIMETRACK_DB_PATH", Path(__file__).parent / "timetrack.db"))
+
+def _default_db_path() -> Path:
+    """Env override, else next to the code, else the temp dir (read-only hosts)."""
+    if override := os.environ.get("TIMETRACK_DB_PATH"):
+        return Path(override)
+    code_dir = Path(__file__).parent
+    if os.access(code_dir, os.W_OK):
+        return code_dir / "timetrack.db"
+    return Path(tempfile.gettempdir()) / "timetrack.db"
+
+
+DB_PATH = _default_db_path()
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS time_entries (
@@ -64,6 +76,7 @@ def _validate_date(value: str) -> None:
 
 def init_db() -> None:
     """Create the table and seed sample data if it is empty."""
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with _connect() as conn:
         conn.execute(_SCHEMA)
         if conn.execute("SELECT COUNT(*) FROM time_entries").fetchone()[0] == 0:
