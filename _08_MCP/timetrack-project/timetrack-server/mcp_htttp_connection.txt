@@ -1,0 +1,148 @@
+curl -i \
+  -X POST http://127.0.0.1:9998/mcp/ \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+      "protocolVersion": "2025-06-18",
+      "capabilities": {},
+      "clientInfo": {
+        "name": "test-client",
+        "version": "1.0.0"
+      }
+    }
+  }'
+
+
+
+curl -i \
+  -X POST http://127.0.0.1:9998/mcp/ \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Mcp-Session-Id:  300c69c0d3594f3cb6bc7e82ac4d430b" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 2,
+    "method": "tools/list"
+  }'
+
+
+
+
+# ---------------------------------------------------------------------------
+# More calls. Use the Mcp-Session-Id returned by the initialize response above.
+# Run "notifications/initialized" once per session before the calls below.
+# Responses are server-sent events: the JSON result is on the "data:" line.
+# ---------------------------------------------------------------------------
+
+# Confirm initialization (returns 202, no body)
+curl -i \
+  -X POST http://127.0.0.1:9998/mcp/ \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Mcp-Session-Id: 300c69c0d3594f3cb6bc7e82ac4d430b" \
+  -d '{
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+  }'
+
+
+# Tool call: get_project_summary
+curl -i \
+  -X POST http://127.0.0.1:9998/mcp/ \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Mcp-Session-Id: 300c69c0d3594f3cb6bc7e82ac4d430b" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "tools/call",
+    "params": {
+      "name": "get_project_summary",
+      "arguments": { "project": "Website Redesign" }
+    }
+  }'
+
+
+# Tool call that writes: log_time
+curl -i \
+  -X POST http://127.0.0.1:9998/mcp/ \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Mcp-Session-Id: 300c69c0d3594f3cb6bc7e82ac4d430b" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 4,
+    "method": "tools/call",
+    "params": {
+      "name": "log_time",
+      "arguments": {
+        "employee_name": "Asha Patel",
+        "project": "Internal Tools",
+        "entry_date": "2026-09-11",
+        "hours": 2.5,
+        "description": "Code review"
+      }
+    }
+  }'
+
+
+# List resources
+curl -i \
+  -X POST http://127.0.0.1:9998/mcp/ \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Mcp-Session-Id: 300c69c0d3594f3cb6bc7e82ac4d430b" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 5,
+    "method": "resources/list"
+  }'
+
+
+# Read a resource: timesheet://projects
+curl -i \
+  -X POST http://127.0.0.1:9998/mcp/ \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Mcp-Session-Id: 300c69c0d3594f3cb6bc7e82ac4d430b" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 6,
+    "method": "resources/read",
+    "params": { "uri": "timesheet://projects" }
+  }'
+
+
+# Read a resource: timesheet://schema
+curl -i \
+  -X POST http://127.0.0.1:9998/mcp/ \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Mcp-Session-Id: 300c69c0d3594f3cb6bc7e82ac4d430b" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 7,
+    "method": "resources/read",
+    "params": { "uri": "timesheet://schema" }
+  }'
+
+
+# Get a prompt: generate_weekly_report
+curl -i \
+  -X POST http://127.0.0.1:9998/mcp/ \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Mcp-Session-Id: 300c69c0d3594f3cb6bc7e82ac4d430b" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 8,
+    "method": "prompts/get",
+    "params": {
+      "name": "generate_weekly_report",
+      "arguments": { "employee_name": "Asha Patel", "week_start": "2026-09-08" }
+    }
+  }'

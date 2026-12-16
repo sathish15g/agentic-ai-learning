@@ -76,17 +76,53 @@ Inspector (needs Node.js):
 uv run fastmcp dev main.py
 ```
 
-Raw HTTP, with the app running:
+Raw HTTP with `curl`, with the app running (bash or Git Bash; in PowerShell use
+`curl.exe` and single-quote the JSON). The trailing slash in `/mcp/` matters.
 
 ```bash
-curl -i -X POST http://127.0.0.1:8000/mcp/ \
-  -H "Content-Type: application/json" \
-  -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test-client","version":"1.0.0"}}}'
+URL=http://127.0.0.1:8000/mcp/
+HDR=(-H "Content-Type: application/json" -H "Accept: application/json, text/event-stream")
+
+# 1. Initialize and capture the session id from the response header
+SID=$(curl -si -X POST $URL "${HDR[@]}" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1.0"}}}' \
+  | grep -i '^mcp-session-id' | cut -d' ' -f2 | tr -d '\r')
+
+# 2. Confirm initialization (returns 202, no body)
+curl -s -X POST $URL "${HDR[@]}" -H "Mcp-Session-Id: $SID" \
+  -d '{"jsonrpc":"2.0","method":"notifications/initialized"}'
 ```
 
-The response includes an `Mcp-Session-Id` header. Send it on later requests,
-for example `tools/list`.
+Then, reusing `$SID`:
+
+```bash
+# List tools
+curl -s -X POST $URL "${HDR[@]}" -H "Mcp-Session-Id: $SID" \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+
+# Call a tool
+curl -s -X POST $URL "${HDR[@]}" -H "Mcp-Session-Id: $SID" \
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_project_summary","arguments":{"project":"Website Redesign"}}}'
+
+# Call a tool that writes
+curl -s -X POST $URL "${HDR[@]}" -H "Mcp-Session-Id: $SID" \
+  -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"log_time","arguments":{"employee_name":"Asha Patel","project":"Internal Tools","entry_date":"2026-09-11","hours":2.5,"description":"Code review"}}}'
+
+# Read a resource
+curl -s -X POST $URL "${HDR[@]}" -H "Mcp-Session-Id: $SID" \
+  -d '{"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"timesheet://projects"}}'
+
+# Read the schema resource
+curl -s -X POST $URL "${HDR[@]}" -H "Mcp-Session-Id: $SID" \
+  -d '{"jsonrpc":"2.0","id":6,"method":"resources/read","params":{"uri":"timesheet://schema"}}'
+
+# Get a prompt
+curl -s -X POST $URL "${HDR[@]}" -H "Mcp-Session-Id: $SID" \
+  -d '{"jsonrpc":"2.0","id":7,"method":"prompts/get","params":{"name":"generate_weekly_report","arguments":{"employee_name":"Asha Patel","week_start":"2026-09-08"}}}'
+```
+
+Responses arrive as server-sent events: look for the `data:` line, which holds
+the JSON-RPC result. Use `resources/list` and `prompts/list` to discover more.
 
 ### Claude Desktop
 
