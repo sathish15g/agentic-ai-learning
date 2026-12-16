@@ -12,11 +12,11 @@ The data is hard-coded. `apply_leave` returns a confirmation sentence but **save
 | `src/mcp_warmup/server.py` | The Leave server |
 | `src/mcp_warmup/__init__.py` | `main()`, the entry point for `uv run mcp-warmup` |
 | `server.py` | A separate, earlier warm-up server (`greet`, `add`) |
-| `../leave_agent.py` | LangChain agent that uses the Leave server |
-| `../test_completion.py` | Raw-HTTP test of the `completions` capability |
-| `../test_completion_client.py` | Same test, through FastMCP's `Client` |
-| `../test_logging_client.py` | Tests server log messages reaching the client |
-| `../test_elicitation_client.py` | Tests the server asking the client a question |
+| `agents/leave_agent.py` | LangChain agent that uses the Leave server |
+| `tests/test_completion.py` | Raw-HTTP test of the `completions` capability |
+| `tests/test_completion_client.py` | Same test, through FastMCP's `Client` |
+| `tests/test_logging_client.py` | Tests server log messages reaching the client |
+| `tests/test_elicitation_client.py` | Tests the server asking the client a question |
 
 ## What the server offers
 
@@ -147,7 +147,9 @@ uv run fastmcp call src/mcp_warmup/server.py get_leave_balance employee_id=E101
 Needs `GROQ_API_KEY` in the repository's `.env`. Run from the repository root:
 
 ```bash
-uv run python _08_MCP/leave_agent.py
+# needs langchain + langchain-mcp-adapters, which conflict with fastmcp 4 (mcp 2.x),
+# so run it from an env that has them (e.g. the repo root .venv), not this project's venv:
+<repo>/.venv/Scripts/python.exe agents/leave_agent.py
 ```
 
 It uses `MultiServerMCPClient` from `langchain-mcp-adapters`:
@@ -304,18 +306,18 @@ makes `completions` appear.
 Start the HTTP server, then run the tests from the repo root:
 
 ```powershell
-# terminal 1 (from _08_MCP/mcp-warmup)
+# terminal 1 (from the project root)
 .venv\Scripts\python.exe src\mcp_warmup\server.py
 
 # terminal 2 (from the repo root)
-python _08_MCP/test_completion.py
-uv run --project _08_MCP/mcp-warmup python _08_MCP/test_completion_client.py
-uv run --project _08_MCP/mcp-warmup python _08_MCP/test_logging_client.py
-uv run --project _08_MCP/mcp-warmup python _08_MCP/test_elicitation_client.py
+python tests/test_completion.py
+uv run python tests/test_completion_client.py
+uv run python tests/test_logging_client.py
+uv run python tests/test_elicitation_client.py
 ```
 
-Use `--project _08_MCP/mcp-warmup` for the FastMCP clients: `fastmcp` and `mcp_types` are
-installed only in that venv, not in the repo's root `.venv`. Restart the server after
+Run the FastMCP clients from this folder with `uv run`: `fastmcp` and `mcp_types` are
+installed only in this project's venv, not in the repo's root `.venv`. Restart the server after
 editing `server.py`: capabilities are read at startup.
 
 **Completion** (a server capability): with the handler, `initialize` lists `completions`
@@ -385,3 +387,17 @@ use the test scripts to exercise it.
 - Try `sampling` (the server asks the client's model to write text) and `roots`.
 - Serve the same server over stdio and HTTP from one command-line flag, instead of editing
   the `mcp.run(...)` line at the bottom of `server.py`.
+
+## Install and run
+
+```bash
+uv sync                     # development install
+uv run mcp-warmup           # stdio server via the console script
+uv run python -m mcp_warmup # same thing
+
+uv build                    # builds dist/*.whl and dist/*.tar.gz
+uv tool install dist/mcp_warmup-0.1.0-py3-none-any.whl   # install as a tool
+```
+
+Logs go to stderr and to `leave_server.log` in the current directory
+(set `MCP_WARMUP_LOG_FILE` to change the path).

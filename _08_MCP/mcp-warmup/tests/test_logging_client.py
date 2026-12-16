@@ -3,11 +3,11 @@
 The server's apply_leave tool sends log messages (ctx.info / ctx.warning) to the
 client while it runs. This client collects them with a log_handler.
 
-Start the HTTP server first (from _08_MCP/mcp-warmup):
+Start the HTTP server first (from the project root):
     .venv/Scripts/python.exe src/mcp_warmup/server.py
 
 Run from the repo root:
-    uv run --project _08_MCP/mcp-warmup python _08_MCP/test_logging_client.py [url]
+    uv run python tests/test_logging_client.py [url]
 """
 
 import asyncio

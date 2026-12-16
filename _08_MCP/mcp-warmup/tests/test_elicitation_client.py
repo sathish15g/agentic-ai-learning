@@ -3,11 +3,11 @@
 Elicitation is a CLIENT capability: the client announces it in `initialize` only if
 it has an elicitation handler. This script connects four times to show the difference.
 
-Start the HTTP server first (from _08_MCP/mcp-warmup):
+Start the HTTP server first (from the project root):
     .venv/Scripts/python.exe src/mcp_warmup/server.py
 
 Run from the repo root:
-    uv run --project _08_MCP/mcp-warmup python _08_MCP/test_elicitation_client.py [url]
+    uv run python tests/test_elicitation_client.py [url]
 """
 
 import asyncio

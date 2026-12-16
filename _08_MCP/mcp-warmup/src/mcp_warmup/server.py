@@ -7,7 +7,8 @@ import mcp_types
 from fastmcp import Context, FastMCP
 
 # stdout carries the MCP protocol over stdio, so log only to stderr and a file.
-LOG_FILE = Path(__file__).resolve().parents[2] / "leave_server.log"
+# Override with MCP_WARMUP_LOG_FILE; default is the current working directory.
+LOG_FILE = Path(os.environ.get("MCP_WARMUP_LOG_FILE", "leave_server.log")).resolve()
 logging.basicConfig(
     level=logging.INFO,
     format=f"%(asctime)s [pid {os.getpid()}] %(levelname)s %(message)s",

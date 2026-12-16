@@ -9,7 +9,7 @@ from langchain_mcp_adapters.client import MultiServerMCPClient
 
 load_dotenv()
 
-SERVER_DIR = Path(__file__).parent / "mcp-warmup"
+SERVER_DIR = Path(__file__).resolve().parents[1]
 print(SERVER_DIR)
 
 

@@ -1,10 +1,10 @@
 """Test the leave server's `completions` capability over Streamable HTTP.
 
 Start the server first:
-    .venv/Scripts/python.exe src/mcp_warmup/server.py     (from _08_MCP/mcp-warmup)
+    .venv/Scripts/python.exe src/mcp_warmup/server.py     (from the project root)
 
 Run:
-    python _08_MCP/test_completion.py [url] [protocolVersion]
+    python tests/test_completion.py [url] [protocolVersion]
 """
 
 import json

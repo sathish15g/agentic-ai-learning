@@ -1,10 +1,10 @@
 """Test the leave server's completions with FastMCP's own client.
 
-Start the HTTP server first (from _08_MCP/mcp-warmup):
+Start the HTTP server first (from the project root):
     .venv/Scripts/python.exe src/mcp_warmup/server.py
 
 Run (with the mcp-warmup venv, which has fastmcp installed):
-    _08_MCP/mcp-warmup/.venv/Scripts/python.exe _08_MCP/test_completion_client.py [url]
+    .venv/Scripts/python.exe tests/test_completion_client.py [url]
 """
 
 import asyncio
