@@ -1,0 +1,86 @@
+# Keycloak + Postgres -- production-style setup for the CineBot OAuth2 work.
+#
+#   cp .env.example .env      # then put real, random passwords in .env
+#   podman compose up -d      # or: docker compose up -d
+#   podman compose ps         # both services should become "healthy"
+#
+# What makes this production-style (vs `start-dev`):
+#   * `start` = production mode: strict hostname checks, no dev shortcuts
+#   * Postgres instead of the built-in H2 file database
+#   * pinned image versions, health checks, restart policy
+#   * secrets come from .env (never committed), not from the compose file
+#   * Postgres has no host port: only Keycloak can reach it
+#   * Keycloak is bound to 127.0.0.1 only
+#
+# Still needed for a REAL internet deployment (see README "Going live"):
+#   TLS in front (reverse proxy / load balancer), a real KC_HOSTNAME (https://auth.example.com),
+#   managed or backed-up Postgres, and secrets from a secret manager.
+
+name: cinebot-auth
+
+services:
+  postgres:
+    image: docker.io/library/postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${KC_DB_NAME}
+      POSTGRES_USER: ${KC_DB_USER}
+      POSTGRES_PASSWORD: ${KC_DB_PASSWORD}
+    volumes:
+      - keycloak-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # no "ports:" on purpose -- the database is only reachable inside this compose network
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    command: ["start"]                      # production mode (NOT start-dev)
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # --- database ---
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/${KC_DB_NAME}
+      KC_DB_USERNAME: ${KC_DB_USER}
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD}
+
+      # --- hostname: the public URL tokens are issued for (becomes the `iss` claim) ---
+      KC_HOSTNAME: ${KC_HOSTNAME}
+
+      # --- HTTP vs TLS ---
+      # Locally: plain HTTP on localhost.
+      # In production: TLS ends at a reverse proxy / load balancer, which forwards
+      # X-Forwarded-* headers; KC_PROXY_HEADERS makes Keycloak trust them.
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+
+      # --- operations: /health and /metrics on the management port 9000 ---
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+
+      # --- first admin account (bootstrap only; create a real admin, then remove this one) ---
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_ADMIN_USER}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD}
+    ports:
+      - "127.0.0.1:8080:8080"               # app + admin console (local only)
+      - "127.0.0.1:9100:9000"               # health + metrics (local only); host 9000/9001 already in use on this PC
+    healthcheck:
+      # The Keycloak image has no curl, so talk HTTP to /health/ready with bash.
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '200 OK' <&3
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+volumes:
+  keycloak-db:

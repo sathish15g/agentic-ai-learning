@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.env
+tokens.env
+**/keys/private_key.pem
+test-users.env
+data/
+*.db
+.client_tokens/

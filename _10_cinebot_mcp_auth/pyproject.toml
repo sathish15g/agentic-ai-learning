@@ -1,0 +1,12 @@
+[project]
+name = "cinebot-mcp-auth"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastmcp>=4.2.10",
+    "langchain-groq>=1.2.1",
+    "langchain[mcp]>=1.4.0",
+    "python-dotenv>=1.2.4",
+]
