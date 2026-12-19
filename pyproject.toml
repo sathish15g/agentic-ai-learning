@@ -25,6 +25,7 @@ dependencies = [
     "pypdf>=6.16.1",
     "langchain-tavily>=0.2.18",
     "mcp>=1.29.0",
+    "fastmcp>=3.4.16",
 ]
 
 [tool.uv.workspace]
