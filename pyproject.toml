@@ -31,4 +31,5 @@ dependencies = [
 [tool.uv.workspace]
 members = [
     "_08_MCP/my-first-mcp/mcp-warmup",
+    "_12_Langchain_projects/meridian-ai",
 ]
